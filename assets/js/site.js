@@ -33,18 +33,38 @@
       rev.forEach(function (el) { io.observe(el); });
     } else { rev.forEach(function (el) { el.classList.add('in'); }); }
 
-    /* featured film plays muted while on screen */
-    var feat = document.querySelector('[data-autoplay]');
-    if (feat && 'IntersectionObserver' in window) {
-      if (reduce || saveData) { feat.setAttribute('controls', ''); }
-      else {
-        new IntersectionObserver(function (entries) {
-          entries.forEach(function (en) {
-            if (en.isIntersecting) { feat.play().catch(function () { feat.setAttribute('controls', ''); }); }
-            else { feat.pause(); }
-          });
-        }, { threshold: 0.35 }).observe(feat);
-      }
+    /* hero film: the right cut for the screen shape, only while visible */
+    var hv = document.querySelector('[data-hero]');
+    if (hv && !reduce && !saveData && 'IntersectionObserver' in window) {
+      var tall = window.matchMedia('(max-aspect-ratio: 4/5)').matches;
+      hv.src = tall ? hv.dataset.tall : hv.dataset.wide;
+      hv.addEventListener('playing', function () { hv.classList.add('on'); });
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { if (en.isIntersecting) hv.play().catch(function () {}); else hv.pause(); });
+      }, { threshold: 0.1 }).observe(hv);
+    }
+
+    /* work filter */
+    var work = document.querySelector('[data-gallery]');
+    document.querySelectorAll('[data-filter]').forEach(function (btn, _, all) {
+      btn.addEventListener('click', function () {
+        var f = btn.dataset.filter;
+        all.forEach(function (o) { o.setAttribute('aria-pressed', String(o === btn)); });
+        work.classList.toggle('filtered', f !== 'all');
+        work.querySelectorAll('.piece').forEach(function (p) {
+          p.hidden = f !== 'all' && p.dataset.cat !== f;
+          p.classList.add('in');
+        });
+      });
+    });
+
+    /* mobile quick-contact dock: after the hero, hidden over the form */
+    var dock = document.querySelector('.dock'), hero = document.querySelector('.hero'), enq = document.getElementById('enquire');
+    if (dock && 'IntersectionObserver' in window) {
+      var pastHero = false, atForm = false;
+      var upd = function () { dock.classList.toggle('show', pastHero && !atForm); };
+      new IntersectionObserver(function (e) { pastHero = !e[0].isIntersecting; upd(); }).observe(hero);
+      new IntersectionObserver(function (e) { atForm = e[0].isIntersecting; upd(); }, { rootMargin: '0px 0px -30% 0px' }).observe(enq);
     }
 
     viewer();
@@ -99,13 +119,16 @@
 
     /* photos */
     var pieces = Array.prototype.slice.call(document.querySelectorAll('[data-gallery] .piece'));
-    var photos = pieces.map(function (p) {
+    function photo(p) {
       var im = p.querySelector('img');
       var big = (im.getAttribute('srcset') || '').split(',').map(function (s) { return s.trim().split(' ')[0]; }).pop() || im.src;
       return { type: 'img', src: big, alt: im.alt, title: p.querySelector('figcaption span').textContent };
-    });
-    pieces.forEach(function (p, k) {
-      p.querySelector('button').addEventListener('click', function () { open(photos, k, this); });
+    }
+    pieces.forEach(function (p) {
+      p.querySelector('button').addEventListener('click', function () {
+        var shown = pieces.filter(function (q) { return !q.hidden; });
+        open(shown.map(photo), shown.indexOf(p), this);
+      });
     });
 
     /* films: preview on hover, full film with sound on click */
@@ -182,7 +205,8 @@
       var params = {
         from_name: get('name'), from_email: get('email'), client_email: get('email'), phone: get('phone') || 'Not given',
         event_date: get('eventDate') || 'Not set', event_type: get('eventType'), guests: get('guests') || 'Not sure yet',
-        budget: get('budget') || 'Prefer to discuss', message: get('message'), website: location.href,
+        budget: get('budget') || 'Prefer to discuss', venue: get('venue') || 'Not decided', source: get('source') || 'Not given',
+        message: get('message') + '\n\nVenue or area: ' + (get('venue') || 'Not decided') + '\nFound Esther through: ' + (get('source') || 'Not given'), website: location.href,
         timestamp: new Date().toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' }), priority: pr.text, priority_class: pr.cls
       };
       btn.disabled = true; btn.firstChild.textContent = 'Sending… ';
